@@ -1,0 +1,48 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*creds*.txt
+keys/
+*.pem
+*.key
+
+# Python
+.venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/*.local
+.vite/
+*.tsbuildinfo
+
+# Local data & databases
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Portable binaries & logs
+bin/
+*.exe
+*.zip
+*.log
+
+# Editors / OS / local agent rules
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+GEMINI.md

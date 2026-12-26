@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: keksauth-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-keksauth}
+      POSTGRES_USER: ${POSTGRES_USER:-keksauth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - keksauth_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-keksauth} -d ${POSTGRES_DB:-keksauth}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keksauth:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: keksauth-app
+    restart: unless-stopped
+    profiles: ["full"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-keksauth}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-keksauth}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+    ports:
+      - "8000:8000"
+    volumes:
+      - keksauth_keys:/app/keys
+
+volumes:
+  keksauth_pgdata:
+  keksauth_keys:
