@@ -23,6 +23,7 @@ class RegisterRequest(BaseModel):
     login: str = Field(min_length=3, max_length=64)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    turnstile_token: str | None = Field(default=None, max_length=2048)
 
     @field_validator("login")
     @classmethod
@@ -50,6 +51,7 @@ class LoginRequest(BaseModel):
 
     login: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
+    turnstile_token: str | None = Field(default=None, max_length=2048)
 
     @field_validator("login")
     @classmethod
@@ -119,8 +121,16 @@ class AdminUserUpdateRequest(BaseModel):
     is_admin: bool | None = None
 
 
+class AuthPublicConfigResponse(BaseModel):
+    """Public auth UI configuration (contains no secrets)."""
+
+    turnstile_enabled: bool = False
+    turnstile_site_key: str | None = None
+
+
 __all__ = [
     "AdminUserUpdateRequest",
+    "AuthPublicConfigResponse",
     "ChangePasswordRequest",
     "ConnectedAppResponse",
     "LoginRequest",

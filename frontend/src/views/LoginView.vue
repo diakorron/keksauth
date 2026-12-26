@@ -6,6 +6,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import { ApiError, apiRequest, extractOAuthQuery } from "@/api/client";
 import AuthCardLayout from "@/components/AuthCardLayout.vue";
+import TurnstileWidget from "@/components/TurnstileWidget.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useLocaleStore } from "@/stores/locale";
 import type { ClientPublicPreview } from "@/types";
@@ -21,6 +22,12 @@ const showPassword = ref(false);
 const loading = ref(false);
 const errorMessage = ref("");
 const clientPreview = ref<ClientPublicPreview | null>(null);
+const turnstileToken = ref("");
+const turnstileRef = ref<InstanceType<typeof TurnstileWidget> | null>(null);
+
+const turnstileSiteKey = computed(() =>
+  auth.publicConfig?.turnstile_enabled ? auth.publicConfig.turnstile_site_key : null,
+);
 
 const oauthParams = computed(() => extractOAuthQuery(route.query));
 
@@ -31,22 +38,42 @@ const registerLocation = computed(() => ({
 
 onMounted(async () => {
   const clientId = typeof route.query.client_id === "string" ? route.query.client_id : "";
-  if (clientId) {
-    try {
-      clientPreview.value = await apiRequest<ClientPublicPreview>(
-        `/api/v1/oauth/client-preview?client_id=${encodeURIComponent(clientId)}`,
-      );
-    } catch {
-      clientPreview.value = null;
-    }
-  }
+  await Promise.all([
+    auth.fetchPublicConfig(),
+    clientId
+      ? apiRequest<ClientPublicPreview>(
+          `/api/v1/oauth/client-preview?client_id=${encodeURIComponent(clientId)}`,
+        )
+          .then((preview) => {
+            clientPreview.value = preview;
+          })
+          .catch(() => {
+            clientPreview.value = null;
+          })
+      : Promise.resolve(),
+  ]);
 });
+
+function onTurnstileToken(token: string) {
+  turnstileToken.value = token;
+  if (token && errorMessage.value === locale.t.common.turnstileError) {
+    errorMessage.value = "";
+  }
+}
+
+function onTurnstileError() {
+  errorMessage.value = locale.t.common.turnstileError;
+}
 
 async function submit() {
   errorMessage.value = "";
   loading.value = true;
   try {
-    await auth.login(loginInput.value.trim(), password.value);
+    await auth.login(
+      loginInput.value.trim(),
+      password.value,
+      turnstileSiteKey.value ? turnstileToken.value : undefined,
+    );
     if (oauthParams.value) {
       window.location.assign(`/oauth/authorize?${oauthParams.value.toString()}`);
       return;
@@ -54,6 +81,9 @@ async function submit() {
     await router.push("/account");
   } catch (err) {
     errorMessage.value = err instanceof ApiError ? err.message : locale.t.login.errorFallback;
+    if (turnstileSiteKey.value) {
+      turnstileRef.value?.reset();
+    }
   } finally {
     loading.value = false;
   }
@@ -120,7 +150,19 @@ async function submit() {
         </div>
       </div>
 
-      <button type="submit" :disabled="loading" class="btn btn-primary btn-block">
+      <TurnstileWidget
+        v-if="turnstileSiteKey"
+        ref="turnstileRef"
+        :site-key="turnstileSiteKey"
+        @token="onTurnstileToken"
+        @error="onTurnstileError"
+      />
+
+      <button
+        type="submit"
+        :disabled="loading || (Boolean(turnstileSiteKey) && !turnstileToken)"
+        class="btn btn-primary btn-block"
+      >
         <span>{{ loading ? locale.t.login.submitting : locale.t.login.submit }}</span>
         <ArrowRight v-if="!loading" :size="16" aria-hidden="true" />
       </button>

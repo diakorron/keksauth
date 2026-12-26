@@ -2,6 +2,7 @@
 
 from .auth import (
     AdminUserUpdateRequest,
+    AuthPublicConfigResponse,
     ChangePasswordRequest,
     ConnectedAppResponse,
     LoginRequest,
@@ -21,6 +22,7 @@ from .oauth import ConsentDecisionRequest, ConsentInfoResponse, TokenResponse
 
 __all__ = [
     "AdminUserUpdateRequest",
+    "AuthPublicConfigResponse",
     "ChangePasswordRequest",
     "ClientCreateRequest",
     "ClientCreatedResponse",

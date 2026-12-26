@@ -69,8 +69,9 @@ KeksAuth — self-hosted Identity Provider (IdP) на **OAuth 2.0 + OpenID Conne
 - `POST /api/v1/oauth/consent` — одобрение или отказ доступа.
 
 ### Аккаунт и сессии (`auth`)
-- `POST /api/v1/auth/register` — регистрация (`login`, `email`, `password`) + SSO-cookie.
-- `POST /api/v1/auth/login` — вход (`login`, `password`) + замена прошлой сессии в том же браузере.
+- `GET /api/v1/auth/config` — публичная конфигурация UI формы входа (`turnstile_enabled`, `turnstile_site_key` без секретов).
+- `POST /api/v1/auth/register` — регистрация (`login`, `email`, `password`, опц. `turnstile_token`) + SSO-cookie.
+- `POST /api/v1/auth/login` — вход (`login`, `password`, опц. `turnstile_token`) + замена прошлой сессии в том же браузере.
 - `POST /api/v1/auth/logout` — выход из текущей SSO-сессии (для собственного UI KeksAuth).
 - `GET /api/v1/auth/me` — профиль текущего пользователя.
 - `PATCH /api/v1/auth/me` — обновление `email`.
@@ -107,8 +108,9 @@ KeksAuth — self-hosted Identity Provider (IdP) на **OAuth 2.0 + OpenID Conne
   - Ответы `/api/v1/auth/*`, `/api/v1/admin/*`, `/api/v1/clients/*`, `/api/v1/oauth/*` отдаются с `Cache-Control: no-store, no-cache, must-revalidate`.
   - Защитные HTTP-заголовки на всех ответах FastAPI и Vite dev/preview (`vite.config.ts`): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Content-Security-Policy: frame-ancestors 'none'`.
   - При смене пароля удаляются **все** старые `sso_sessions` (для текущего браузера выдаётся новая сессия и новая cookie), гасятся неиспользованные `authorization_codes` и отзываются все `refresh_token`. При отзыве подключённого приложения и при блокировке пользователя (`is_active=false`) также гасятся неиспользованные `authorization_codes`.
-- **Rate limiting и DoS:**
+- **Rate limiting, Turnstile и DoS:**
   - Встроенный in-memory `SlidingWindowRateLimiter` полностью удалён (не защищает от распределённого DDoS). Защита от DDoS и лимитирование трафика должны выноситься на внешний уровень (Cloudflare / reverse proxy / firewall).
+  - Поддерживается опциональный **Cloudflare Turnstile** (`TURNSTILE_ENABLED=true`) на `POST /api/v1/auth/login` и `POST /api/v1/auth/register`: фронтенд динамически получает публичный `site_key` из `GET /api/v1/auth/config` и подгружает скрипт Turnstile только на страницах `/login` и `/register`; бэкенд проверяет токен через `POST https://challenges.cloudflare.com/turnstile/v0/siteverify` переиспользуемым `httpx.AsyncClient(timeout=5)` из `lifespan` до вызова `AuthService` (fail-closed, проверка `expected_hostnames`, HTTP `403` при ошибке).
   - Поддержка `FORWARDED_ALLOW_IPS` (по умолчанию `127.0.0.1`, в `Dockerfile` передаётся в `uvicorn --proxy-headers --forwarded-allow-ips`); при значении `*` выводится предупреждение в лог.
 - **Прочее:**
   - Выравнивание времени ответа при входе с несуществующим логином (dummy Argon2id check) и обработка гонок `IntegrityError` → `409 Conflict`.
@@ -133,8 +135,12 @@ KeksAuth — self-hosted Identity Provider (IdP) на **OAuth 2.0 + OpenID Conne
 | `KEKSAUTH_PROJECT_ROOT` | Переопределение корня проекта (в Docker задаётся `/app`) | автоопределение |
 | `BOOTSTRAP_ADMIN_LOGIN` / `_PASSWORD` / `_EMAIL` | Идемпотентный seed администратора (закомментировано в `.env.example`) | `None` |
 | `SEED_DEMO_CLIENT` / `DEMO_CLIENT_SECRET` | Создавать ли тестовый клиент `keksauth-demo` (секрет обязателен при `true`) | `false` / `""` |
+| `TURNSTILE_ENABLED` | Включение Cloudflare Turnstile на `/api/v1/auth/login` и `/register` | `false` |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Публичный и секретный ключи Turnstile (обязательны при `true`) | `""` / `""` |
+| `TURNSTILE_EXPECTED_HOSTNAMES` | Allowlist hostname в ответе `siteverify` (JSON-массив) | `[]` |
 
 ## 8. Журнал изменений
+- **2026-12-26 (v0.1.14):** Добавлена опциональная интеграция **Cloudflare Turnstile** (`TURNSTILE_ENABLED`, по умолчанию `false`): хелпер `verify_turnstile_token` (fail-closed, `expected_hostnames`), общий `httpx.AsyncClient(timeout=5)` в `lifespan` (`httpx` перенесён в runtime-зависимости `pyproject.toml`), эндпоинт `GET /api/v1/auth/config`, защита `POST /api/v1/auth/login` и `/register` (HTTP `403` до вызова `AuthService`), компонент `TurnstileWidget.vue` с динамической загрузкой `api.js?render=explicit` и синхронизацией темы/языка (`RU`/`EN`).
 - **2026-12-26 (v0.1.13):** Полностью удалён встроенный `SlidingWindowRateLimiter` и переменные `RATE_LIMIT_*` (защита от DDoS и лимитирование вынесены на внешний уровень). Подпись JWT и экспорт JWKS переведены с `RS256` (RSA) на **`EdDSA` (`Ed25519`, RFC 8037, `kty: OKP`, `crv: Ed25519`)**; ключ по умолчанию — `SIGNING_PRIVATE_KEY_PATH=keys/ed25519_private.pem` (атомарная запись `0o600`). Обновлены `examples/demo_site.py`, `.env.example`, `README.md` и тесты.
 - **2026-12-26 (v0.1.12):** Закрыты все подтверждённые находки аудита безопасности Cloudflare и Semgrep: ограниченный по памяти LRU/TTL `SlidingWindowRateLimiter`, трёхуровневый rate-limit на `/login` + лимиты на `/change-password` и `/oauth/revoke`, строгий CSRF middleware (scheme+host, `Sec-Fetch-Site`, `Referer`, `X-KeksAuth-CSRF`, `Content-Type: application/json`), `COOKIE_SECURE=true` и `CORS_ORIGINS=[]` по умолчанию + `HSTS`, валидация `COOKIE_SAMESITE=none`, отказ на неожиданный `code_verifier` (RFC 9700 §2.1.1), пересечение с `client.allowed_scopes` и отзыв токенов/кодов при сужении/отключении клиента, сохранение `auth_time` в `refresh_tokens` (миграция `0003_refresh_token_auth_time`), проверка `client.is_active` на `/oauth/userinfo`, ротация SSO-сессии и отзыв pending `authorization_codes` при смене пароля/отзыве/блокировке, ограничения полей `ConsentDecisionRequest` и regex для `code_challenge`, `min_length=8` + запрет пробельных паролей, заголовок `typ: at+jwt` (RFC 9068) для `access_token`, атомарная запись RSA-3072 ключа с mode `0o600`, безопасные `.env.example` / `docker-compose.yml` (`127.0.0.1` + обязательный `POSTGRES_PASSWORD`), non-root `USER keksauth` + `KEKSAUTH_PROJECT_ROOT=/app` + `FORWARDED_ALLOW_IPS` в `Dockerfile`.
 - **2026-12-25 (v0.1.11):** Параметры Argon2id снижены до минимума RFC 9106 (`m=8, t=1, p=1`, ~0.2 мс и 8 KiB на хэш вместо 64 MiB) для снижения нагрузки на RAM/CPU на shared-хостинге Alwaysdata (ранее сохранённые хэши продолжают проверяться).

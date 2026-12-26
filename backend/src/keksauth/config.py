@@ -69,10 +69,20 @@ class Settings(BaseSettings):
 
     serve_frontend_dist: bool = Field(default=True)
 
+    turnstile_enabled: bool = Field(default=False)
+    turnstile_site_key: str = Field(default="")
+    turnstile_secret_key: str = Field(default="")
+    turnstile_expected_hostnames: list[str] = Field(default_factory=list)
+
     @model_validator(mode="after")
     def validate_cookie_security(self) -> Settings:
         if self.cookie_samesite == "none" and not self.cookie_secure:
             raise ValueError("COOKIE_SECURE must be true when COOKIE_SAMESITE='none'")
+        if self.turnstile_enabled:
+            if not self.turnstile_site_key.strip():
+                raise ValueError("TURNSTILE_SITE_KEY is required when TURNSTILE_ENABLED=true")
+            if not self.turnstile_secret_key.strip():
+                raise ValueError("TURNSTILE_SECRET_KEY is required when TURNSTILE_ENABLED=true")
         return self
 
     @property

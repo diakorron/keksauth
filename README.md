@@ -50,6 +50,7 @@ Self-hosted сервер единой аутентификации и SSO (**OAu
 | `POST /oauth/token` | Обмен `authorization_code` или `refresh_token` |
 | `GET /oauth/userinfo` | Профиль пользователя по `Bearer access_token` |
 | `POST /oauth/revoke` | Отзыв цепочки `refresh_token` (RFC 7009) |
+| `GET /api/v1/auth/config` | Публичная конфигурация формы входа (флаг Turnstile и `site_key`) |
 | `GET /api/v1/health` | Проверка готовности сервиса и соединения с БД |
 
 ## Стек
@@ -154,6 +155,9 @@ docker-compose.yml
 | `SIGNING_PRIVATE_KEY_PATH` | Путь к приватному ключу Ed25519 (автогенерация, `0o600`) | `keys/ed25519_private.pem` |
 | `BOOTSTRAP_ADMIN_LOGIN` / `_PASSWORD` / `_EMAIL` | Идемпотентное создание первого админа (в `.env.example` закомментировано) | `None` |
 | `SEED_DEMO_CLIENT` / `DEMO_CLIENT_SECRET` | Создание демо-клиента `keksauth-demo` | `false` / `""` |
+| `TURNSTILE_ENABLED` | Включает Cloudflare Turnstile на `/api/v1/auth/login` и `/register` | `false` |
+| `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | Ключи Turnstile (обязательны при `TURNSTILE_ENABLED=true`) | `""` / `""` |
+| `TURNSTILE_EXPECTED_HOSTNAMES` | Разрешённые hostname для проверки `siteverify` (JSON-массив) | `[]` |
 
 ## Подключение внешнего сайта
 
@@ -170,7 +174,7 @@ docker-compose.yml
 
 ## Важные замечания перед продакшном
 
-- **Rate limiting / DDoS:** встроенный in-memory rate limiter намеренно удалён — защита от DDoS и лимитирование трафика (включая `/api/v1/auth/login`, `/register`, `/change-password`, `/oauth/token`, `/oauth/revoke`) должны быть настроены на внешнем уровне (Cloudflare / Nginx / Caddy / фаервол).
+- **Rate limiting / DDoS:** встроенный in-memory rate limiter намеренно удалён — защита от DDoS и лимитирование трафика (включая `/api/v1/auth/login`, `/register`, `/change-password`, `/oauth/token`, `/oauth/revoke`) должны быть настроены на внешнем уровне (Cloudflare / Nginx / Caddy / фаервол). Для защиты браузерного входа и регистрации от ботов и перебора через `curl` поддерживается опциональный **Cloudflare Turnstile** (`TURNSTILE_ENABLED=true`, проверка на бэкенде с fail-closed).
 - **Argon2id:** в [passwords.py](backend/src/keksauth/security/passwords.py) выставлены минимальные параметры RFC 9106 (`m=8 KiB, t=1, p=1`) для экономии RAM на слабых shared-хостингах. Если сервер располагает памятью, увеличьте параметры (например, `m=19456` или `65536`, `t=2`, `p=1`).
 - **Секреты:** никогда не коммитьте `.env`, папку `keys/` и дампы БД (они уже добавлены в `.gitignore`).
 

@@ -57,3 +57,8 @@ export interface ConsentInfo {
   scopes: string[];
   redirect_uri: string;
 }
+
+export interface AuthPublicConfig {
+  turnstile_enabled: boolean;
+  turnstile_site_key: string | null;
+}

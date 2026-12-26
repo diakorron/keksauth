@@ -6,6 +6,7 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
+import httpx
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +23,14 @@ def get_app_settings(request: Request) -> Settings:
 
 def get_key_manager(request: Request) -> Ed25519KeyManager:
     return request.app.state.key_manager
+
+
+def get_http_client(request: Request) -> httpx.AsyncClient:
+    client = getattr(request.app.state, "http_client", None)
+    if client is None:
+        client = httpx.AsyncClient(timeout=httpx.Timeout(5.0))
+        request.app.state.http_client = client
+    return client
 
 
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
@@ -171,6 +180,7 @@ __all__ = [
     "clear_sso_cookie",
     "get_app_settings",
     "get_db",
+    "get_http_client",
     "get_key_manager",
     "get_optional_sso_session",
     "require_admin",

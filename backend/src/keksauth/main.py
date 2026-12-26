@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -161,10 +162,15 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        async with session_factory() as session:
-            await seed_initial_data(session, cfg)
-        yield
-        await engine.dispose()
+        http_client = httpx.AsyncClient(timeout=httpx.Timeout(5.0))
+        application.state.http_client = http_client
+        try:
+            async with session_factory() as session:
+                await seed_initial_data(session, cfg)
+            yield
+        finally:
+            await http_client.aclose()
+            await engine.dispose()
 
     app = FastAPI(
         title="KeksAuth API",
@@ -185,6 +191,7 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.key_manager = signing_keys
+    app.state.http_client = None
 
     if cfg.forwarded_allow_ips.strip() == "*":
         logger.warning(

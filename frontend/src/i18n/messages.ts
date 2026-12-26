@@ -26,6 +26,7 @@ export interface Messages {
     langGroupLabel: string;
     authFooter: string;
     githubRepoLabel: string;
+    turnstileError: string;
     signInContext: (clientName: string) => string;
     roleAdmin: string;
     roleUser: string;
@@ -224,6 +225,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       langGroupLabel: "Выбор языка",
       authFooter: "Единый вход · OAuth 2.0 & OpenID Connect",
       githubRepoLabel: "Репозиторий KeksAuth на GitHub",
+      turnstileError: "Не удалось загрузить проверку безопасности. Отключите блокировщик или обновите страницу.",
       signInContext: (name) => `Вход в «${name}»`,
       roleAdmin: "Администратор",
       roleUser: "Пользователь",
@@ -434,6 +436,7 @@ export const MESSAGES: Record<Locale, Messages> = {
       langGroupLabel: "Language selector",
       authFooter: "Single Sign-On · OAuth 2.0 & OpenID Connect",
       githubRepoLabel: "KeksAuth repository on GitHub",
+      turnstileError: "Could not load the security check. Disable any blocker or reload the page.",
       signInContext: (name) => `Sign in to “${name}”`,
       roleAdmin: "Administrator",
       roleUser: "User",

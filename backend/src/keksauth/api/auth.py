@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Request, Response, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from keksauth.api.deps import (
@@ -12,6 +13,7 @@ from keksauth.api.deps import (
     clear_sso_cookie,
     get_app_settings,
     get_db,
+    get_http_client,
     require_admin,
     require_sso_session,
     set_sso_cookie,
@@ -19,6 +21,7 @@ from keksauth.api.deps import (
 from keksauth.config import Settings
 from keksauth.schemas import (
     AdminUserUpdateRequest,
+    AuthPublicConfigResponse,
     ChangePasswordRequest,
     ConnectedAppResponse,
     LoginRequest,
@@ -27,9 +30,56 @@ from keksauth.schemas import (
     UpdateProfileRequest,
     UserResponse,
 )
+from keksauth.security import verify_turnstile_token
 from keksauth.services import AuthService
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
+
+
+async def _enforce_turnstile(
+    request: Request,
+    token: str | None,
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+) -> None:
+    if not settings.turnstile_enabled:
+        return
+    remote_ip = (
+        request.headers.get("CF-Connecting-IP", "").strip()
+        or (request.client.host if request.client else None)
+    )
+    ok = await verify_turnstile_token(
+        http_client,
+        secret=settings.turnstile_secret_key,
+        token=token,
+        remote_ip=remote_ip,
+        expected_hostnames=set(settings.turnstile_expected_hostnames),
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Проверка безопасности не пройдена. Повторите попытку.",
+        )
+
+
+@router.get(
+    "/auth/config",
+    response_model=AuthPublicConfigResponse,
+    summary="Публичная конфигурация формы входа",
+    description=(
+        "Возвращает параметры отображения формы входа и регистрации "
+        "(например, включён ли Cloudflare Turnstile и его публичный `site_key`)."
+    ),
+)
+async def get_auth_config(
+    settings: Settings = Depends(get_app_settings),
+) -> AuthPublicConfigResponse:
+    return AuthPublicConfigResponse(
+        turnstile_enabled=settings.turnstile_enabled,
+        turnstile_site_key=settings.turnstile_site_key.strip()
+        if settings.turnstile_enabled and settings.turnstile_site_key.strip()
+        else None,
+    )
 
 
 @router.post(
@@ -55,7 +105,9 @@ async def register(
     response: Response,
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    http_client: httpx.AsyncClient = Depends(get_http_client),
 ) -> UserResponse:
+    await _enforce_turnstile(request, payload.turnstile_token, settings, http_client)
     user, raw_token, _ = await AuthService(db, settings).register(
         payload,
         user_agent=request.headers.get("User-Agent"),
@@ -85,7 +137,9 @@ async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_app_settings),
+    http_client: httpx.AsyncClient = Depends(get_http_client),
 ) -> UserResponse:
+    await _enforce_turnstile(request, payload.turnstile_token, settings, http_client)
     user, raw_token, _ = await AuthService(db, settings).login(
         login=payload.login,
         password=payload.password,
