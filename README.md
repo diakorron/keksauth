@@ -126,7 +126,7 @@ docker-compose.yml
    ```
 4. **Запуск backend:**
    ```powershell
-   .venv\Scripts\uvicorn.exe keksauth.main:app --app-dir backend\src --host 0.0.0.0 --port 8000 --reload
+   .venv\Scripts\uvicorn.exe keksauth.main:app --app-dir backend\src --host 0.0.0.0 --port 8000 --limit-concurrency 64 --backlog 128 --reload
    ```
 5. **Запуск frontend (проксирует `/api`, `/oauth`, `/.well-known` на `:8000`):**
    ```powershell
