@@ -69,6 +69,8 @@ class Settings(BaseSettings):
 
     serve_frontend_dist: bool = Field(default=True)
 
+    origin_secret: str = Field(default="")
+
     turnstile_enabled: bool = Field(default=False)
     turnstile_site_key: str = Field(default="")
     turnstile_secret_key: str = Field(default="")

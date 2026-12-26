@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -214,9 +215,19 @@ def create_app(
             allow_headers=["Content-Type", "Authorization", "X-KeksAuth-CSRF"],
         )
 
+    expected_origin_secret = cfg.origin_secret.strip().encode("utf-8")
+
     @app.middleware("http")
     async def security_and_csrf_middleware(request: Request, call_next):
         path = request.url.path
+        if expected_origin_secret and not path.startswith("/.well-known/acme-challenge/"):
+            provided_secret = request.headers.get("X-Origin-Secret", "").encode("utf-8")
+            if not hmac.compare_digest(provided_secret, expected_origin_secret):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Forbidden"},
+                    headers={"X-Content-Type-Options": "nosniff"},
+                )
         protected_prefix = path.startswith(
             ("/api/v1/auth", "/api/v1/admin", "/api/v1/clients", "/api/v1/oauth")
         )
