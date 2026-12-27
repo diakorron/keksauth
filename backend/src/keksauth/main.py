@@ -158,6 +158,7 @@ def create_app(
         cfg.database_url,
         pool_size=cfg.db_pool_size,
         max_overflow=cfg.db_max_overflow,
+        ssl_mode=cfg.db_ssl_mode,
     )
     signing_keys = key_manager or Ed25519KeyManager(cfg.resolved_private_key_path)
 

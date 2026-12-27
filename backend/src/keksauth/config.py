@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     )
     db_pool_size: int = Field(default=5, ge=1)
     db_max_overflow: int = Field(default=10, ge=0)
+    db_ssl_mode: Literal["prefer", "require", "verify-ca", "verify-full", "disable"] = Field(
+        default="prefer",
+    )
     issuer_url: str = Field(default="http://localhost:8000")
     cors_origins: list[str] = Field(default_factory=list)
     forwarded_allow_ips: str = Field(default="127.0.0.1")

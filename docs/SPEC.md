@@ -111,6 +111,7 @@ KeksAuth — self-hosted Identity Provider (IdP) на **OAuth 2.0 + OpenID Conne
 - **Rate limiting, Turnstile и DoS:**
   - Встроенный in-memory `SlidingWindowRateLimiter` полностью удалён (не защищает от распределённого DDoS). Защита от DDoS и лимитирование трафика должны выноситься на внешний уровень (Cloudflare / reverse proxy / firewall).
   - Поддерживается опциональный секретный заголовок `ORIGIN_SECRET` (`X-Origin-Secret`): если задан, middleware в `main.py` до CORS/роутеров/БД проверяет заголовок через `hmac.compare_digest()` и возвращает `403 {"detail": "Forbidden"}` при отсутствии или несовпадении (исключение — `/.well-known/acme-challenge/` для продления Let's Encrypt).
+  - Поддерживается настройка **`DB_SSL_MODE`** (`prefer` / `require` / `verify-ca` / `verify-full` / `disable`) для `asyncpg` и Alembic-миграций (`build_asyncpg_connect_args` в `database.py`); в продакшне на Alwaysdata включён **`verify-full`** (`TLSv1.3` с проверкой сертификата и hostname).
   - Поддерживается опциональный **Cloudflare Turnstile** (`TURNSTILE_ENABLED=true`) на `POST /api/v1/auth/login` и `POST /api/v1/auth/register`: фронтенд динамически получает публичный `site_key` из `GET /api/v1/auth/config` и подгружает скрипт Turnstile только на страницах `/login` и `/register`; бэкенд проверяет токен через `POST https://challenges.cloudflare.com/turnstile/v0/siteverify` переиспользуемым `httpx.AsyncClient(timeout=5)` из `lifespan` до вызова `AuthService` (fail-closed, проверка `expected_hostnames`, HTTP `403` при ошибке).
   - Поддержка `FORWARDED_ALLOW_IPS` (по умолчанию `127.0.0.1`, в `Dockerfile` передаётся в `uvicorn --proxy-headers --forwarded-allow-ips`); при значении `*` выводится предупреждение в лог.
   - Во всех сборках/запусках Uvicorn (`Dockerfile`, `README.md`, прод на Alwaysdata) выставлены защитные лимиты `--limit-concurrency 64 --backlog 128` (при перегрузке лишние запросы получают `503 Service Unavailable` до вызова FastAPI и БД).
@@ -127,6 +128,7 @@ KeksAuth — self-hosted Identity Provider (IdP) на **OAuth 2.0 + OpenID Conne
 | :--- | :--- | :--- |
 | `DATABASE_URL` | Строка подключения PostgreSQL (`postgresql+asyncpg://...`) | `postgresql+asyncpg://127.0.0.1:5432/keksauth` |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | Размер пула соединений SQLAlchemy (для shared/Alwaysdata `2`/`3`) | `5` / `10` |
+| `DB_SSL_MODE` | Режим TLS для PostgreSQL (`prefer` / `require` / `verify-ca` / `verify-full` / `disable`) | `prefer` |
 | `ISSUER_URL` | Значение `iss` в JWT и OIDC Discovery | `http://localhost:8000` |
 | `CORS_ORIGINS` | Разрешённые origins (JSON-массив) | `[]` |
 | `FORWARDED_ALLOW_IPS` | Доверенные IP/CIDR reverse proxy для `X-Forwarded-For` | `127.0.0.1` |
@@ -143,6 +145,7 @@ KeksAuth — self-hosted Identity Provider (IdP) на **OAuth 2.0 + OpenID Conne
 | `TURNSTILE_EXPECTED_HOSTNAMES` | Allowlist hostname в ответе `siteverify` (JSON-массив) | `[]` |
 
 ## 8. Журнал изменений
+- **2026-12-27 (v0.1.17):** Добавлена настройка **`DB_SSL_MODE`** (`prefer` / `require` / `verify-ca` / `verify-full` / `disable`) в `config.py`, `database.py` (`build_asyncpg_connect_args`), `main.py` и `alembic/env.py`; добавлены юнит-тесты `test_db_ssl.py`. В продакшне на Alwaysdata включён `DB_SSL_MODE=verify-full` (`TLSv1.3`).
 - **2026-12-26 (v0.1.16):** Добавлена опциональная проверка заголовка `X-Origin-Secret` (`ORIGIN_SECRET` в `config.py` / `.env`, `hmac.compare_digest` в `security_and_csrf_middleware`, HTTP `403 {"detail": "Forbidden"}` до CORS и роутеров, исключение для `/.well-known/acme-challenge/`) для защиты от обхода Cloudflare WAF/Rate Limit прямым обращением к origin IP.
 - **2026-12-26 (v0.1.15):** Добавлены лимиты перегрузки Uvicorn `--limit-concurrency 64 --backlog 128` в `Dockerfile`, `README.md` и prod-конфигурацию Alwaysdata (лишние запросы получают `503` без падения процесса по RAM). На Alwaysdata фронтенд (`frontend/dist`) вынесен на отдельный `static`-сайт (Apache с SPA rewrite, защитными заголовками и `Cache-Control: immutable` для `/assets/*`), а FastAPI переведён в режим `SERVE_FRONTEND_DIST=false` на путях `/api`, `/oauth`, `/.well-known`, `/docs`, `/openapi.json`, `/redoc`.
 - **2026-12-26 (v0.1.14):** Добавлена опциональная интеграция **Cloudflare Turnstile** (`TURNSTILE_ENABLED`, по умолчанию `false`): хелпер `verify_turnstile_token` (fail-closed, `expected_hostnames`), общий `httpx.AsyncClient(timeout=5)` в `lifespan` (`httpx` перенесён в runtime-зависимости `pyproject.toml`), эндпоинт `GET /api/v1/auth/config`, защита `POST /api/v1/auth/login` и `/register` (HTTP `403` до вызова `AuthService`), компонент `TurnstileWidget.vue` с динамической загрузкой `api.js?render=explicit` и синхронизацией темы/языка (`RU`/`EN`).

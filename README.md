@@ -156,6 +156,7 @@ docker-compose.yml
 | Переменная | Назначение | По умолчанию |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | Строка подключения PostgreSQL (`postgresql+asyncpg://...`) | `postgresql+asyncpg://127.0.0.1:5432/keksauth` |
+| `DB_SSL_MODE` | Режим TLS для PostgreSQL (`prefer` / `require` / `verify-ca` / `verify-full` / `disable`) | `prefer` |
 | `ISSUER_URL` | `iss` в JWT и OIDC Discovery | `http://localhost:8000` |
 | `CORS_ORIGINS` | Разрешённые origins (JSON-массив, пустой для same-origin) | `[]` |
 | `FORWARDED_ALLOW_IPS` | Доверенные IP/CIDR reverse proxy для `X-Forwarded-For` | `127.0.0.1` |

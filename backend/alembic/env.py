@@ -11,7 +11,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from keksauth.config import get_settings
-from keksauth.database import Base
+from keksauth.database import Base, build_asyncpg_connect_args
 from keksauth.models import (  # noqa: F401
     AuthorizationCode,
     OAuthClient,
@@ -57,6 +57,7 @@ async def run_async_migrations() -> None:
         section,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=build_asyncpg_connect_args(get_settings().db_ssl_mode),
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
