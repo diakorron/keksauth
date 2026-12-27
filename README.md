@@ -4,6 +4,15 @@ Self-hosted сервер единой аутентификации и SSO (**OAu
 
 Подробная живая техническая спецификация: [docs/SPEC.md](docs/SPEC.md).
 
+## Production
+
+```yaml
+prod_url: https://auth.clckr.bond/
+swagger_api: /docs
+openid_conf: /.well-known/openid-configuration
+website: /
+```
+
 ## Возможности
 
 ### Для пользователей
